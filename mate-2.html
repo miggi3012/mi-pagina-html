@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema de Gestión de Áreas</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://unpkg.com/docx@7.8.0/build/index.js"></script>
+
+  <style>
+    :root {
+      --primary: #00e0ff;
+      --accent: #003d47;
+      --danger: #ff4d4d;
+      --bg: #010a12;
+      --panel-bg: rgba(255, 255, 255, 0.06);
+      --text: #d9faff;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .stars {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 20%, #02232f, #000);
+      overflow: hidden;
+      z-index: -1;
+    }
+
+    .stars::before,
+    .stars::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: url("https://www.transparenttextures.com/patterns/stardust.png");
+      animation: twinkle 100s linear infinite;
+      opacity: 0.6;
+    }
+
+    .stars::after {
+      animation-duration: 160s;
+      opacity: 0.3;
+    }
+
+    @keyframes twinkle {
+      from { transform: translateY(0); }
+      to { transform: translateY(-500px); }
+    }
+
+    header {
+      text-align: center;
+      padding: 3rem 1rem;
+    }
+
+    h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 2.8rem;
+      color: var(--primary);
+      text-shadow: 0 0 15px var(--primary);
+      animation: glow 3s ease-in-out infinite alternate;
+    }
+
+    .subtitle {
+      margin-top: 0.5rem;
+      color: #7ee0ff;
+      font-size: 1rem;
+      opacity: 0.8;
+      letter-spacing: 1px;
+    }
+
+    @keyframes glow {
+      from { text-shadow: 0 0 10px var(--primary); }
+      to { text-shadow: 0 0 30px var(--primary), 0 0 50px var(--primary); }
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: 1fr 2fr 1fr;
+      gap: 2rem;
+      width: 90%;
+      max-width: 1400px;
+      margin: auto;
+      margin-bottom: 3rem;
+    }
+
+    .panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(15px);
+      border-radius: 15px;
+      padding: 2rem;
+      border: 1px solid rgba(0, 255, 255, 0.1);
+      box-shadow: 0 0 30px rgba(0, 255, 255, 0.1);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.5s ease, box-shadow 0.5s ease;
+    }
+
+    .panel:hover {
+      transform: translateY(-6px);
+      box-shadow: 0 0 50px rgba(0, 255, 255, 0.25);
+    }
+
+    .panel h2 {
+      font-family: 'Orbitron', sans-serif;
+      color: var(--primary);
+      font-size: 1.2rem;
+      margin-bottom: 1.2rem;
+      text-transform: uppercase;
+      text-shadow: 0 0 10px var(--primary);
+    }
+
+    .tools {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem;
+    }
+
+    button {
+      background: transparent;
+      border: 1px solid var(--primary);
+      color: var(--primary);
+      padding: 0.8rem 1.2rem;
+      border-radius: 10px;
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 600;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    button::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--primary);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.3s ease;
+      z-index: -1;
+    }
+
+    button:hover::before {
+      transform: scaleX(1);
+    }
+
+    button:hover {
+      color: #000;
+      transform: scale(1.05);
+    }
+
+    button.danger {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    button.danger::before {
+      background: var(--danger);
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #map {
+      border: 2px dashed var(--primary);
+      border-radius: 10px;
+      height: 450px;
+      display: block;
+      transition: 0.5s;
+    }
+
+    #map:hover {
+      box-shadow: 0 0 40px rgba(0, 255, 255, 0.3);
+    }
+
+    .info p {
+      margin: 0.6rem 0;
+      font-size: 0.95rem;
+      color: #c9f8ff;
+      line-height: 1.6;
+    }
+
+    .info strong {
+      color: var(--primary);
+    }
+
+    footer {
+      text-align: center;
+      padding: 2rem;
+      font-size: 0.9rem;
+      color: #8bdfff;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    footer span {
+      color: var(--primary);
+    }
+
+    .fade-in {
+      animation: fadeIn 2s ease;
+    }
+
+    .slide-up {
+      opacity: 0;
+      transform: translateY(40px);
+      animation: slideUp 1s ease forwards;
+    }
+
+    .delay { animation-delay: 0.5s; }
+    .delay-2 { animation-delay: 1s; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes slideUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .modal {
+      display: none;
+      position: fixed;
+      z-index: 1000;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(5px);
+    }
+
+    .modal-content {
+      background: var(--panel-bg);
+      backdrop-filter: blur(15px);
+      margin: 10% auto;
+      padding: 2rem;
+      border: 1px solid var(--primary);
+      border-radius: 15px;
+      width: 90%;
+      max-width: 400px;
+      box-shadow: 0 0 50px rgba(0, 255, 255, 0.3);
+    }
+
+    .modal-content h3 {
+      color: var(--primary);
+      font-family: 'Orbitron', sans-serif;
+      margin-bottom: 1rem;
+    }
+
+    .modal-content input {
+      width: 100%;
+      padding: 0.8rem;
+      margin: 0.5rem 0;
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid var(--primary);
+      border-radius: 5px;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+    }
+
+    .modal-buttons {
+      display: flex;
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+
+    .modal-buttons button {
+      flex: 1;
+    }
+
+    @media (max-width: 1000px) {
+      main { grid-template-columns: 1fr 1fr; }
+      .map-panel { grid-column: span 2; }
+    }
+
+    @media (max-width: 700px) {
+      main { grid-template-columns: 1fr; }
+      .map-panel { grid-column: span 1; }
+      h1 { font-size: 2rem; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="stars"></div>
+
+  <header class="fade-in">
+    <h1>Sistema de Gestión de Áreas</h1>
+    <p class="subtitle">Interfaz de código para Coordenadas</p>
+  </header>
+
+  <main>
+    <section class="panel slide-up">
+      <h2>Herramientas</h2>
+      <div class="tools">
+        <button id="btnTriangle">Dibujar Triángulo</button>
+        <button id="btnQuad">Dibujar Cuadrilátero</button>
+        <button id="btnRotate">Rotar</button>
+        <button id="btnTranslate">Trasladar</button>
+        <button id="btnScale">Escalar</button>
+        <button id="btnValidate">Validar Zona</button>
+        <button id="btnClear" class="danger">Limpiar</button>
+        <button id="btnDownload">Descargar Word</button>
+      </div>
+    </section>
+
+    <section class="panel map-panel slide-up delay">
+      <h2>Mapa Interactivo</h2>
+      <div id="map"></div>
+    </section>
+
+    <section class="panel slide-up delay-2">
+      <h2>Información</h2>
+      <div class="info">
+        <p><strong>Zona:</strong> <span id="infoZone">No seleccionada</span></p>
+        <p><strong>Coordenadas:</strong> <span id="infoCoords">--</span></p>
+        <p><strong>Área total:</strong> <span id="infoArea">--</span></p>
+        <p><strong>Determinante:</strong> <span id="infoDet">--</span></p>
+        <p><strong>Validación:</strong> <span id="infoValid">--</span></p>
+        <p><strong>País:</strong> <span id="infoCountry">--</span></p>
+        <p><strong>Estado:</strong> <span id="infoState">--</span></p>
+        <p><strong>Ciudad:</strong> <span id="infoCity">--</span></p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal para transformaciones -->
+  <div id="transformModal" class="modal">
+    <div class="modal-content">
+      <h3 id="modalTitle">Transformación</h3>
+      <div id="modalInputs"></div>
+      <div class="modal-buttons">
+        <button id="modalApply">Aplicar</button>
+        <button id="modalCancel" class="danger">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="fade-in">
+    <p>Fundamentos de Programación — <span>Profe David</span></p>
+  </footer>
+
+  <script>
+    // ==================== ÁLGEBRA LINEAL ====================
+    
+    // Calcular determinante de matriz 2x2
+    function det2x2(a, b, c, d) {
+      return a * d - b * c;
+    }
+
+    // Calcular determinante de matriz 3x3
+    function det3x3(matrix) {
+      const [[a, b, c], [d, e, f], [g, h, i]] = matrix;
+      return a * det2x2(e, f, h, i) - b * det2x2(d, f, g, i) + c * det2x2(d, e, g, h);
+    }
+
+    // Calcular área usando determinante (fórmula del zapato)
+    function calculateArea(points) {
+      let area = 0;
+      const n = points.length;
+      
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        area += points[i].lat * points[j].lng;
+        area -= points[j].lat * points[i].lng;
+      }
+      
+      return Math.abs(area / 2);
+    }
+
+    // Calcular centroide
+    function calculateCentroid(points) {
+      const sum = points.reduce((acc, p) => ({
+        lat: acc.lat + p.lat,
+        lng: acc.lng + p.lng
+      }), {lat: 0, lng: 0});
+      
+      return {
+        lat: sum.lat / points.length,
+        lng: sum.lng / points.length
+      };
+    }
+
+    // Matriz de rotación
+    function rotatePoint(point, center, angleDeg) {
+      const angleRad = angleDeg * Math.PI / 180;
+      const cos = Math.cos(angleRad);
+      const sin = Math.sin(angleRad);
+      
+      const dx = point.lat - center.lat;
+      const dy = point.lng - center.lng;
+      
+      return {
+        lat: center.lat + (dx * cos - dy * sin),
+        lng: center.lng + (dx * sin + dy * cos)
+      };
+    }
+
+    // Matriz de traslación
+    function translatePoint(point, dx, dy) {
+      return {
+        lat: point.lat + dy,
+        lng: point.lng + dx
+      };
+    }
+
+    // Matriz de escalado
+    function scalePoint(point, center, factor) {
+      const dx = point.lat - center.lat;
+      const dy = point.lng - center.lng;
+      
+      return {
+        lat: center.lat + dx * factor,
+        lng: center.lng + dy * factor
+      };
+    }
+
+    // ==================== MAPA Y ESTADO ====================
+    
+    let map;
+    let currentPolygon = null;
+    let currentPoints = [];
+    let drawingMode = null;
+    let markers = [];
+
+    // Inicializar mapa
+    function initMap() {
+      map = L.map('map', {
+        attributionControl: false  // Quita el control de atribución
+      }).setView([14.90696, -92.26185], 12); // Tapachula como origen
+      
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: ''  // Atribución vacía
+      }).addTo(map);
+
+      map.on('click', onMapClick);
+    }
+
+    // Manejar clicks en el mapa
+    function onMapClick(e) {
+      if (!drawingMode) return;
+
+      const point = {lat: e.latlng.lat, lng: e.latlng.lng};
+      currentPoints.push(point);
+
+      // Agregar marcador
+      const marker = L.marker([point.lat, point.lng]).addTo(map);
+      markers.push(marker);
+
+      const maxPoints = drawingMode === 'triangle' ? 3 : 4;
+
+      if (currentPoints.length === maxPoints) {
+        drawPolygon();
+        drawingMode = null;
+      }
+    }
+
+    // Ordenar puntos para evitar cruces en cuadriláteros
+    function sortPointsClockwise(points) {
+      const center = calculateCentroid(points);
+      
+      return points.slice().sort((a, b) => {
+        const angleA = Math.atan2(a.lng - center.lng, a.lat - center.lat);
+        const angleB = Math.atan2(b.lng - center.lng, b.lat - center.lat);
+        return angleA - angleB;
+      });
+    }
+
+    // Dibujar polígono
+    function drawPolygon() {
+      if (currentPolygon) {
+        map.removeLayer(currentPolygon);
+      }
+
+      // Ordenar puntos si es cuadrilátero
+      let orderedPoints = currentPoints;
+      if (currentPoints.length === 4) {
+        orderedPoints = sortPointsClockwise(currentPoints);
+        currentPoints = orderedPoints; // Actualizar el array global
+      }
+
+      const latlngs = orderedPoints.map(p => [p.lat, p.lng]);
+      
+      currentPolygon = L.polygon(latlngs, {
+        color: '#00e0ff',
+        fillColor: '#00e0ff',
+        fillOpacity: 0.2,
+        weight: 2
+      }).addTo(map);
+
+      updateInfo();
+    }
+
+    // Geocodificación inversa
+    async function reverseGeocode(lat, lng) {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`;
+      try {
+        const response = await fetch(url);
+        const data = await response.json();
+        return {
+          country: data.address.country,
+          state: data.address.state,
+          city: data.address.city || data.address.town || data.address.village
+        };
+      } catch (error) {
+        console.error("Error en la geocodificación inversa:", error);
+        return null;
+      }
+    }
+
+    // Actualizar información
+    async function updateInfo() {
+      if (currentPoints.length === 0) {
+        document.getElementById('infoZone').textContent = 'No seleccionada';
+        document.getElementById('infoCoords').textContent = '--';
+        document.getElementById('infoArea').textContent = '--';
+        document.getElementById('infoDet').textContent = '--';
+        document.getElementById('infoValid').textContent = '--';
+        document.getElementById('infoCountry').textContent = '--';
+        document.getElementById('infoState').textContent = '--';
+        document.getElementById('infoCity').textContent = '--';
+        return;
+      }
+
+      const type = currentPoints.length === 3 ? 'Triángulo' : 'Cuadrilátero';
+      document.getElementById('infoZone').textContent = type;
+
+      const coordsText = currentPoints.map((p, i) => 
+        `P${i+1}(${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`
+      ).join(', ');
+      document.getElementById('infoCoords').textContent = coordsText;
+
+      const areaGrados = calculateArea(currentPoints);
+      
+      // Calcular latitud promedio para conversión
+      const latPromedio = currentPoints.reduce((sum, p) => sum + p.lat, 0) / currentPoints.length;
+      
+      // Conversión aproximada a metros cuadrados
+      const metrosPorGradoLat = 111320;
+      const metrosPorGradoLng = 111320 * Math.cos(latPromedio * Math.PI / 180);
+      const areaMetros = areaGrados * metrosPorGradoLat * metrosPorGradoLng;
+      const areaKm = areaMetros / 1000000;
+      
+      // Mostrar ambas unidades
+      document.getElementById('infoArea').textContent = 
+        `${areaGrados.toFixed(8)} grados² ≈ ${areaMetros.toFixed(2)} m² ≈ ${areaKm.toFixed(6)} km²`;
+
+      // Geocodificación inversa para cada vértice
+      document.getElementById('infoCountry').textContent = 'Buscando...';
+      document.getElementById('infoState').textContent = 'Buscando...';
+      document.getElementById('infoCity').textContent = 'Buscando...';
+
+      const locations = await Promise.all(
+        currentPoints.map(p => reverseGeocode(p.lat, p.lng))
+      );
+
+      const validLocations = locations.filter(loc => loc); // Filtrar resultados nulos
+
+      if (validLocations.length > 0) {
+        const countries = [...new Set(validLocations.map(loc => loc.country).filter(c => c))].join(', ');
+        const states = [...new Set(validLocations.map(loc => loc.state).filter(s => s))].join(', ');
+        const cities = [...new Set(validLocations.map(loc => loc.city).filter(city => city))].join(', ');
+
+        document.getElementById('infoCountry').textContent = countries || '--';
+        document.getElementById('infoState').textContent = states || '--';
+        document.getElementById('infoCity').textContent = cities || '--';
+      } else {
+        document.getElementById('infoCountry').textContent = 'No disponible';
+        document.getElementById('infoState').textContent = 'No disponible';
+        document.getElementById('infoCity').textContent = 'No disponible';
+      }
+    }
+
+    // ==================== TRANSFORMACIONES ====================
+    
+    function applyRotation(angle) {
+      if (currentPoints.length === 0) return;
+      
+      const center = calculateCentroid(currentPoints);
+      currentPoints = currentPoints.map(p => rotatePoint(p, center, angle));
+      
+      drawPolygon();
+      updateMarkers();
+    }
+
+    function applyTranslation(dx, dy) {
+      if (currentPoints.length === 0) return;
+      
+      currentPoints = currentPoints.map(p => translatePoint(p, dx, dy));
+      
+      drawPolygon();
+      updateMarkers();
+    }
+
+    function applyScaling(factor) {
+      if (currentPoints.length === 0) return;
+      
+      const center = calculateCentroid(currentPoints);
+      currentPoints = currentPoints.map(p => scalePoint(p, center, factor));
+      
+      drawPolygon();
+      updateMarkers();
+    }
+
+    function updateMarkers() {
+      markers.forEach(m => map.removeLayer(m));
+      markers = [];
+      
+      currentPoints.forEach(p => {
+        const marker = L.marker([p.lat, p.lng]).addTo(map);
+        markers.push(marker);
+      });
+    }
+
+    // Validar si un cuadrilátero es convexo (sin cruces)
+    function isConvexQuadrilateral(points) {
+      // Un cuadrilátero es convexo si todos los productos cruzados tienen el mismo signo
+      function crossProduct(p1, p2, p3) {
+        return (p2.lat - p1.lat) * (p3.lng - p1.lng) - 
+               (p2.lng - p1.lng) * (p3.lat - p1.lat);
+      }
+      
+      const signs = [];
+      for (let i = 0; i < 4; i++) {
+        const p1 = points[i];
+        const p2 = points[(i + 1) % 4];
+        const p3 = points[(i + 2) % 4];
+        const cross = crossProduct(p1, p2, p3);
+        signs.push(Math.sign(cross));
+      }
+      
+      // Todos deben tener el mismo signo (todos positivos o todos negativos)
+      return signs.every(s => s === signs[0]) && signs[0] !== 0;
+    }
+
+    // ==================== VALIDACIÓN ====================
+    
+    function validateZone() {
+      if (currentPoints.length === 0) {
+        alert('No hay zona para validar');
+        return;
+      }
+
+      const area = calculateArea(currentPoints);
+      
+      // Calcular determinante para validar orientación
+      let det;
+      let isValidShape = true;
+      
+      if (currentPoints.length === 3) {
+        const [p1, p2, p3] = currentPoints;
+        const matrix = [
+          [p1.lat, p1.lng, 1],
+          [p2.lat, p2.lng, 1],
+          [p3.lat, p3.lng, 1]
+        ];
+        det = det3x3(matrix);
+      } else if (currentPoints.length === 4) {
+        // Para cuadriláteros, verificar si es convexo
+        isValidShape = isConvexQuadrilateral(currentPoints);
+        det = area > 0 ? 1 : -1;
+      }
+
+      document.getElementById('infoDet').textContent = det.toFixed(6);
+
+      const isValid = area > 0.000001 && Math.abs(det) > 0.000001 && isValidShape;
+      const validText = isValid ? '✓ Zona válida' : '✗ Zona inválida';
+      const validColor = isValid ? '#00ff00' : '#ff4d4d';
+      
+      const validSpan = document.getElementById('infoValid');
+      validSpan.textContent = validText;
+      validSpan.style.color = validColor;
+
+      if (isValid) {
+        alert(`Zona validada correctamente!\n\nÁrea: ${area.toFixed(6)} grados²\nDeterminante: ${det.toFixed(6)}\nForma: ${isValidShape ? 'Convexa ✓' : 'Con cruces ✗'}`);
+      } else {
+        let reason = 'La zona no es válida.\n\n';
+        if (area <= 0.000001) reason += '- Área muy pequeña o cero\n';
+        if (Math.abs(det) <= 0.000001) reason += '- Puntos colineales\n';
+        if (!isValidShape) reason += '- Cuadrilátero con líneas cruzadas (no convexo)\n';
+        alert(reason);
+      }
+    }
+
+    // ==================== MODAL ====================
+    
+    function showModal(type) {
+      if (currentPoints.length === 0) {
+        alert('Primero dibuja una zona');
+        return;
+      }
+
+      const modal = document.getElementById('transformModal');
+      const title = document.getElementById('modalTitle');
+      const inputs = document.getElementById('modalInputs');
+      
+      inputs.innerHTML = '';
+      
+      if (type === 'rotate') {
+        title.textContent = 'Rotación';
+        inputs.innerHTML = '<input type="number" id="rotateAngle" placeholder="Ángulo (grados)" value="45">';
+      } else if (type === 'translate') {
+        title.textContent = 'Traslación';
+        inputs.innerHTML = `
+          <input type="number" id="translateX" placeholder="Desplazamiento en X" value="0.001" step="0.001">
+          <input type="number" id="translateY" placeholder="Desplazamiento en Y" value="0.001" step="0.001">
+        `;
+      } else if (type === 'scale') {
+        title.textContent = 'Escalado';
+        inputs.innerHTML = '<input type="number" id="scaleFactor" placeholder="Factor de escala" value="1.5" step="0.1">';
+      }
+      
+      modal.style.display = 'block';
+      modal.dataset.type = type;
+    }
+
+    function applyTransformation() {
+      const modal = document.getElementById('transformModal');
+      const type = modal.dataset.type;
+      
+      if (type === 'rotate') {
+        const angle = parseFloat(document.getElementById('rotateAngle').value);
+        applyRotation(angle);
+      } else if (type === 'translate') {
+        const dx = parseFloat(document.getElementById('translateX').value);
+        const dy = parseFloat(document.getElementById('translateY').value);
+        applyTranslation(dx, dy);
+      } else if (type === 'scale') {
+        const factor = parseFloat(document.getElementById('scaleFactor').value);
+        applyScaling(factor);
+      }
+      
+      modal.style.display = 'none';
+    }
+
+    // ==================== DESCARGAR DOCUMENTO ====================
+
+    async function downloadDoc() {
+      if (currentPoints.length === 0) {
+        alert('Primero dibuja una zona para poder descargar el reporte.');
+        return;
+      }
+
+      try {
+        // 1. Capturar imagen del mapa
+        alert('Iniciando captura del mapa...');
+        const mapElement = document.getElementById('map');
+        const canvas = await html2canvas(mapElement, {
+          useCORS: true,
+        });
+        const mapImageData = canvas.toDataURL('image/png');
+        alert('Captura del mapa completada.');
+
+        // Convert data URL to ArrayBuffer for docx
+        const imageBuffer = await (await fetch(mapImageData)).arrayBuffer();
+
+        // 2. Recolectar información
+        const info = {
+          zone: document.getElementById('infoZone').textContent,
+          coords: document.getElementById('infoCoords').textContent,
+          area: document.getElementById('infoArea').textContent,
+          determinant: document.getElementById('infoDet').textContent,
+          validation: document.getElementById('infoValid').textContent,
+          country: document.getElementById('infoCountry').textContent,
+          state: document.getElementById('infoState').textContent,
+          city: document.getElementById('infoCity').textContent,
+        };
+
+        // 3. Crear documento de Word
+        alert('Creando documento de Word...');
+        const { Document, Packer, Paragraph, ImageRun, HeadingLevel, AlignmentType } = docx;
+
+        const doc = new Document({
+          sections: [{
+            children: [
+              new Paragraph({
+                text: "Reporte de Zona Geográfica",
+                heading: HeadingLevel.TITLE,
+                alignment: AlignmentType.CENTER,
+              }),
+              new Paragraph({ text: `Tipo de Zona: ${info.zone}` }),
+              new Paragraph({ text: `Coordenadas: ${info.coords}` }),
+              new Paragraph({ text: `Área Total: ${info.area}` }),
+              new Paragraph({ text: `Determinante: ${info.determinant}` }),
+              new Paragraph({ text: `Validación: ${info.validation}` }),
+              new Paragraph({ text: `País(es): ${info.country}` }),
+              new Paragraph({ text: `Estado(s): ${info.state}` }),
+              new Paragraph({ text: `Ciudad(es): ${info.city}` }),
+              new Paragraph({
+                children: [
+                  new ImageRun({
+                    data: imageBuffer,
+                    transformation: {
+                      width: 500,
+                      height: 350,
+                    },
+                  }),
+                ],
+                alignment: AlignmentType.CENTER,
+              }),
+            ],
+          }],
+        });
+        alert('Documento creado. Empaquetando para descarga...');
+
+        // 4. Descargar el documento
+        Packer.toBlob(doc).then(blob => {
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "reporte_zona.docx";
+          document.body.appendChild(a);
+          a.click();
+          window.URL.revokeObjectURL(url);
+          document.body.removeChild(a);
+          alert('¡Descarga iniciada!');
+        }).catch(err => {
+            console.error(err);
+            alert('Error al empaquetar el documento: ' + err.message);
+        });
+
+      } catch (error) {
+        console.error("Error al generar el documento:", error);
+        alert('Se produjo un error al generar el documento: ' + error.message);
+      }
+    }
+
+    // ==================== EVENTOS ====================
+    
+    document.getElementById('btnTriangle').addEventListener('click', () => {
+      if (currentPoints.length > 0) {
+        if (!confirm('¿Limpiar zona actual?')) return;
+        clearAll();
+      }
+      drawingMode = 'triangle';
+      alert('Haz clic en el mapa para colocar 3 puntos');
+    });
+
+    document.getElementById('btnQuad').addEventListener('click', () => {
+      if (currentPoints.length > 0) {
+        if (!confirm('¿Limpiar zona actual?')) return;
+        clearAll();
+      }
+      drawingMode = 'quadrilateral';
+      alert('Haz clic en el mapa para colocar 4 puntos');
+    });
+
+    document.getElementById('btnRotate').addEventListener('click', () => showModal('rotate'));
+    document.getElementById('btnTranslate').addEventListener('click', () => showModal('translate'));
+    document.getElementById('btnScale').addEventListener('click', () => showModal('scale'));
+    document.getElementById('btnValidate').addEventListener('click', validateZone);
+    document.getElementById('btnDownload').addEventListener('click', downloadDoc);
+
+    document.getElementById('btnClear').addEventListener('click', () => {
+      if (confirm('¿Seguro que deseas limpiar todo?')) {
+        clearAll();
+      }
+    });
+
+    document.getElementById('modalApply').addEventListener('click', applyTransformation);
+    document.getElementById('modalCancel').addEventListener('click', () => {
+      document.getElementById('transformModal').style.display = 'none';
+    });
+
+    function clearAll() {
+      if (currentPolygon) {
+        map.removeLayer(currentPolygon);
+        currentPolygon = null;
+      }
+      
+      markers.forEach(m => map.removeLayer(m));
+      markers = [];
+      
+      currentPoints = [];
+      drawingMode = null;
+      
+      updateInfo();
+    }
+
+    // Inicializar al cargar
+    window.addEventListener('load', initMap);
+  </script>
+</body>
+</html>
